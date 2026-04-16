@@ -1,0 +1,12 @@
+[Unit]
+Description=Plasma Firewall Daemon
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/plasmafirewalld
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
