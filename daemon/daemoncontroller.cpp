@@ -20,6 +20,10 @@ bool DaemonController::start() {
 
     applySettings();
     qInfo() << "plasmafirewalld started. IPC socket:" << m_socketPath;
+
+    qInfo() << "plasmafirewalld started. Socket:" << m_socketPath;
+    applyPolicy(m_currentPolicy);
+
     return true;
 }
 
@@ -45,6 +49,7 @@ void DaemonController::handleClient(QLocalSocket* socket) {
 
     const auto message = pf::DaemonMessage::fromJson(json.object());
 
+
     if (message.type == "getSettings") {
         pf::DaemonMessage response{"settings", pf::settingsToJson(m_settings)};
         socket->write(QJsonDocument(response.toJson()).toJson(QJsonDocument::Compact));
@@ -64,6 +69,15 @@ void DaemonController::handleClient(QLocalSocket* socket) {
         m_settings.blockedDomains.removeAll(domain);
         applySettings();
         socket->write("{\"status\":\"ok\"}");
+
+    if (message.type == "setPolicy") {
+        m_currentPolicy = pf::FirewallPolicy::fromJson(message.payload);
+        applyPolicy(m_currentPolicy);
+        socket->write("{\"status\":\"ok\"}");
+    } else if (message.type == "getPolicy") {
+        const pf::DaemonMessage response{"policy", m_currentPolicy.toJson()};
+        socket->write(QJsonDocument(response.toJson()).toJson(QJsonDocument::Compact));
+
     } else {
         socket->write("{\"status\":\"error\",\"reason\":\"unknown-command\"}");
     }
@@ -71,6 +85,7 @@ void DaemonController::handleClient(QLocalSocket* socket) {
     socket->flush();
     socket->disconnectFromServer();
 }
+
 
 void DaemonController::applySettings() {
     m_settings.blockedDomains.removeDuplicates();
@@ -84,4 +99,11 @@ void DaemonController::applySettings() {
             << " outgoingBlocked=" << m_settings.blockOutgoing
             << " blockedDomains=" << m_settings.blockedDomains.size()
             << " proxyPort=" << m_settings.proxyPort;
+
+void DaemonController::applyPolicy(const pf::FirewallPolicy& policy) const {
+    // NOTE: Intentionally kept as a stub in this initial scaffold.
+    // Production implementation should call nftables/iptables securely.
+    qInfo() << "Policy staged. Incoming blocked:" << policy.blockIncoming
+            << ", outgoing blocked:" << policy.blockOutgoing;
+
 }

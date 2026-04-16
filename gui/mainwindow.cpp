@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include <QCheckBox>
+
 #include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -13,6 +14,12 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
+
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLocalSocket>
+#include <QPushButton>
+
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -23,6 +30,7 @@ constexpr auto SOCKET_NAME = "/tmp/plasmafirewall.sock";
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent) {
     auto* central = new QWidget(this);
+
     auto* root = new QVBoxLayout(central);
     root->setContentsMargins(16, 16, 16, 16);
     root->setSpacing(12);
@@ -178,13 +186,70 @@ void MainWindow::onRemoveDomainClicked() {
 void MainWindow::onLanguageChanged() {
     m_language = (m_languageSelect->currentIndex() == 0) ? UiLanguage::Hungarian : UiLanguage::English;
     refreshUiText();
+=======
+    auto* layout = new QVBoxLayout(central);
+
+    m_blockIncoming = new QCheckBox("Block incoming traffic", central);
+    m_blockIncoming->setChecked(true);
+
+    m_blockOutgoing = new QCheckBox("Block outgoing traffic", central);
+
+    auto* apply = new QPushButton("Apply policy", central);
+    auto* refresh = new QPushButton("Refresh from daemon", central);
+    m_status = new QLabel("Ready", central);
+
+    layout->addWidget(m_blockIncoming);
+    layout->addWidget(m_blockOutgoing);
+    layout->addWidget(apply);
+    layout->addWidget(refresh);
+    layout->addWidget(m_status);
+
+    setCentralWidget(central);
+    setWindowTitle("Plasma Firewall");
+    resize(360, 220);
+
+    connect(apply, &QPushButton::clicked, this, &MainWindow::onApplyClicked);
+    connect(refresh, &QPushButton::clicked, this, &MainWindow::onRefreshClicked);
+}
+
+void MainWindow::onApplyClicked() {
+    pf::FirewallPolicy policy;
+    policy.blockIncoming = m_blockIncoming->isChecked();
+    policy.blockOutgoing = m_blockOutgoing->isChecked();
+
+    const pf::DaemonMessage msg{"setPolicy", policy.toJson()};
+    if (sendMessage(msg)) {
+        setStatus("Policy updated.");
+    }
+}
+
+void MainWindow::onRefreshClicked() {
+    pf::DaemonMessage response;
+    if (!sendMessage(pf::DaemonMessage{"getPolicy", {}}, &response)) {
+        return;
+    }
+
+    if (response.type != "policy") {
+        setStatus("Unexpected daemon response.");
+        return;
+    }
+
+    const auto policy = pf::FirewallPolicy::fromJson(response.payload);
+    m_blockIncoming->setChecked(policy.blockIncoming);
+    m_blockOutgoing->setChecked(policy.blockOutgoing);
+    setStatus("Policy refreshed from daemon.");
+
 }
 
 bool MainWindow::sendMessage(const pf::DaemonMessage& message, pf::DaemonMessage* response) {
     QLocalSocket socket;
     socket.connectToServer(QString::fromUtf8(SOCKET_NAME));
     if (!socket.waitForConnected(2000)) {
+
         setStatus(trKey("status_no_daemon"));
+
+        setStatus("Cannot connect to daemon. Is plasmafirewalld running?");
+
         return false;
     }
 
@@ -192,19 +257,31 @@ bool MainWindow::sendMessage(const pf::DaemonMessage& message, pf::DaemonMessage
     socket.flush();
 
     if (!socket.waitForReadyRead(3000)) {
+
         setStatus(trKey("status_timeout"));
+
+        setStatus("Daemon did not respond.");
+
         return false;
     }
 
     const auto json = QJsonDocument::fromJson(socket.readAll());
     if (!json.isObject()) {
+
         setStatus(trKey("status_invalid_json"));
+
+        setStatus("Invalid daemon response.");
+
         return false;
     }
 
     const auto obj = json.object();
     if (obj.contains("status") && obj.value("status").toString() == "error") {
+
         setStatus(trKey("status_daemon_error") + ": " + obj.value("reason").toString());
+
+        setStatus("Daemon error: " + obj.value("reason").toString());
+
         return false;
     }
 
@@ -218,6 +295,7 @@ bool MainWindow::sendMessage(const pf::DaemonMessage& message, pf::DaemonMessage
 void MainWindow::setStatus(const QString& text) {
     m_status->setText(text);
 }
+
 
 void MainWindow::refreshUiText() {
     setWindowTitle(trKey("window_title"));
@@ -327,3 +405,4 @@ pf::AppSettings MainWindow::readSettingsFromForm() const {
     settings.blockedDomains.removeDuplicates();
     return settings;
 }
+

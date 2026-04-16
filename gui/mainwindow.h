@@ -5,6 +5,7 @@
 #include <QMainWindow>
 
 class QCheckBox;
+
 class QComboBox;
 class QGroupBox;
 class QHBoxLayout;
@@ -15,12 +16,17 @@ class QPushButton;
 class QSpinBox;
 class QTabWidget;
 
+class QPushButton;
+class QLabel;
+
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget* parent = nullptr);
 
 private slots:
+
     void onSaveSettingsClicked();
     void onLoadSettingsClicked();
     void onAddDomainClicked();
@@ -59,5 +65,16 @@ private:
     QPushButton* m_saveBtn = nullptr;
     QPushButton* m_addDomainBtn = nullptr;
     QPushButton* m_removeDomainBtn = nullptr;
+
+    void onApplyClicked();
+    void onRefreshClicked();
+
+private:
+    bool sendMessage(const pf::DaemonMessage& message, pf::DaemonMessage* response = nullptr);
+    void setStatus(const QString& text);
+
+    QCheckBox* m_blockIncoming = nullptr;
+    QCheckBox* m_blockOutgoing = nullptr;
+
     QLabel* m_status = nullptr;
 };
